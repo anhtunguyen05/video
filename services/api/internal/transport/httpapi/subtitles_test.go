@@ -74,3 +74,20 @@ func TestSubtitleNotRequestedAndPendingHaveNoTrack(t *testing.T) {
 		t.Fatalf("pending track status = %d", recorder.Code)
 	}
 }
+
+func TestReplaceCueTextsPreservesTimingAndEscapesText(t *testing.T) {
+	track := "WEBVTT\n\n00:00:01.000 --> 00:00:02.000\nOriginal\n\n00:00:03.000 --> 00:00:04.000\nSecond\n"
+	got, err := replaceCueTexts(track, []string{"Xin chào & <b>world</b>", "Next"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := "WEBVTT\n\n00:00:01.000 --> 00:00:02.000\nXin chào &amp; &lt;b&gt;world&lt;/b&gt;\n\n00:00:03.000 --> 00:00:04.000\nNext\n"
+	if got != want {
+		t.Fatalf("got %q", got)
+	}
+	for _, texts := range [][]string{{"missing"}, {"one\n\ninjected", "two"}, {"", "two"}} {
+		if _, err := replaceCueTexts(track, texts); err == nil {
+			t.Fatalf("accepted invalid texts %q", texts)
+		}
+	}
+}

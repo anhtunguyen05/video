@@ -3,13 +3,20 @@
 import Hls from "hls.js";
 import { useEffect, useRef, useState } from "react";
 
-export function HlsPlayer({ src, onRefresh, subtitleSrc }: { src: string; onRefresh: () => void; subtitleSrc?: string }) {
+export function HlsPlayer({ src, onRefresh, subtitleSrc, seek }: { src: string; onRefresh: () => void; subtitleSrc?: string; seek?: { time: number; id: number } }) {
   const videoRef = useRef<HTMLVideoElement>(null);
   const subtitleRef = useRef<HTMLTrackElement>(null);
   const [failure, setFailure] = useState<{ src: string; message: string } | null>(null);
   const [subtitlesEnabled, setSubtitlesEnabled] = useState(true);
   const [subtitleFailure, setSubtitleFailure] = useState<string | null>(null);
   const error = failure?.src === src ? failure.message : null;
+
+  useEffect(() => {
+    if (seek && videoRef.current) {
+      videoRef.current.currentTime = seek.time;
+      void videoRef.current.play().catch(() => {});
+    }
+  }, [seek]);
 
   useEffect(() => {
     const video = videoRef.current;

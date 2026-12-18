@@ -102,6 +102,14 @@ tbody tr:last-child th, tbody tr:last-child td { border-bottom: 0; }
 .rendition-heading p { color: var(--muted); margin: 4px 0 0; }
 .rendition-video { background: #0f172a; border-radius: 8px; max-width: 100%; width: 640px; }
 .playback-section { display: grid; gap: 10px; }
+.transcript { display: grid; gap: 12px; }
+.transcript-heading, .transcript-actions { display: flex; align-items: center; flex-wrap: wrap; gap: 12px; justify-content: space-between; }
+.transcript-heading h2 { margin: 0; }
+.transcript-list { border: 1px solid var(--border); border-radius: 10px; max-height: 420px; overflow-y: auto; }
+.transcript-cue { align-items: start; border-bottom: 1px solid var(--border); display: grid; gap: 12px; grid-template-columns: auto 1fr; padding: 12px; }
+.transcript-cue:last-child { border-bottom: 0; }
+.transcript-cue input { border: 1px solid #98a2b3; border-radius: 6px; font: inherit; min-width: 0; padding: 8px; width: 100%; }
+.transcript-time { background: none; border: 0; cursor: pointer; font: inherit; }
 .hls-video { aspect-ratio: 16 / 9; background: #0f172a; border-radius: 10px; max-height: 560px; width: 100%; }
 .playback-error { align-items: center; display: flex; flex-wrap: wrap; gap: 12px; }
 .playback-error p { color: var(--danger); margin: 0; }

@@ -5,6 +5,7 @@ import { useEffect, useState } from "react";
 import { deleteVideo, getPlayback, getSubtitles, getVideo } from "@/lib/api/client";
 import type { SubtitleStatus, Video } from "@/types/video";
 import { HlsPlayer } from "@/components/video/hls-player";
+import { Transcript } from "@/components/video/transcript";
 
 function formatDate(value: string): string {
   return new Intl.DateTimeFormat("en", { dateStyle: "medium", timeStyle: "short" }).format(new Date(value));
@@ -35,6 +36,8 @@ export function VideoDetail({ videoId }: { videoId: string }) {
   const [playbackError, setPlaybackError] = useState<string | null>(null);
   const [subtitleStatus, setSubtitleStatus] = useState<SubtitleStatus | null>(null);
   const [subtitleURL, setSubtitleURL] = useState<string | undefined>();
+  const [transcriptVersion, setTranscriptVersion] = useState(0);
+  const [seek, setSeek] = useState<{ time: number; id: number }>();
 
   useEffect(() => {
     let active = true;
@@ -144,10 +147,11 @@ export function VideoDetail({ videoId }: { videoId: string }) {
             <section className="rendition-section" aria-labelledby="playback-heading">
               <h2 id="playback-heading">HLS playback</h2>
               {playbackError ? <p className="alert alert-error" role="alert">{playbackError}</p> : null}
-              {playbackURL ? <HlsPlayer src={playbackURL} subtitleSrc={subtitleURL} onRefresh={() => void refreshPlayback()} /> : !playbackError ? <p className="muted" aria-live="polite">Preparing playback…</p> : null}
+              {playbackURL ? <HlsPlayer src={playbackURL} subtitleSrc={subtitleURL ? `${subtitleURL}?revision=${transcriptVersion}` : undefined} seek={seek} onRefresh={() => void refreshPlayback()} /> : !playbackError ? <p className="muted" aria-live="polite">Preparing playback…</p> : null}
             </section>
           ) : null}
           {subtitleStatus && subtitleStatus !== "NOT_REQUESTED" ? <p className="muted" aria-live="polite">AI Vietnamese subtitles: {subtitleStatus.replace("_", " ")}. {subtitleStatus === "READY" ? "Generated captions may contain mistakes." : ""}</p> : null}
+          {subtitleURL ? <Transcript videoId={videoId} trackURL={subtitleURL} onSaved={() => setTranscriptVersion((version) => version + 1)} onSeek={(time) => setSeek({ time, id: Date.now() })} /> : null}
           {video.renditions.length > 0 ? (
             <section className="rendition-section" aria-labelledby="renditions-heading">
               <h2 id="renditions-heading">MP4 renditions</h2>
