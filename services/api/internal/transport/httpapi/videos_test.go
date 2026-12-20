@@ -16,7 +16,8 @@ import (
 )
 
 type fakeVideoService struct {
-	video domain.Video
+	video      domain.Video
+	lastFilter ports.ListFilter
 }
 
 type fakeAssetSigner struct{ objects map[string][]byte }
@@ -54,11 +55,22 @@ func (service *fakeVideoService) Get(_ context.Context, ownerID, videoID string)
 	return service.video, nil
 }
 
-func (service *fakeVideoService) List(_ context.Context, ownerID string, _ int, _ string) (ports.VideoPage, string, error) {
+func (service *fakeVideoService) List(_ context.Context, ownerID string, _ int, _ string, filter ports.ListFilter) (ports.VideoPage, string, error) {
+	service.lastFilter = filter
 	if service.video.ID == "" || service.video.OwnerID != ownerID {
 		return ports.VideoPage{Items: []domain.Video{}}, "", nil
 	}
 	return ports.VideoPage{Items: []domain.Video{service.video}}, "", nil
+}
+
+func (service *fakeVideoService) UpdateTitle(_ context.Context, ownerID, videoID, title string) (domain.Video, error) {
+	if service.video.ID != videoID || service.video.OwnerID != ownerID {
+		return domain.Video{}, application.ErrNotFound
+	}
+	if err := service.video.Rename(title, time.Date(2026, 9, 23, 1, 0, 0, 0, time.UTC)); err != nil {
+		return domain.Video{}, err
+	}
+	return service.video, nil
 }
 
 func (service *fakeVideoService) Delete(_ context.Context, ownerID, videoID string) error {
@@ -262,5 +274,71 @@ func TestHLSManifestRejectsInvalidPathAndUnreadyVideo(t *testing.T) {
 	server.Handler.ServeHTTP(recorder, request)
 	if recorder.Code != http.StatusNotFound {
 		t.Fatalf("invalid path status=%d body=%s", recorder.Code, recorder.Body.String())
+	}
+}
+
+func TestListVideosPassesFiltersAndRejectsInvalidStatus(t *testing.T) {
+	ownerID := "00000000-0000-4000-8000-000000000001"
+	videoID := "00000000-0000-4000-8000-000000000002"
+	service := &fakeVideoService{video: domain.Video{
+		ID:                videoID,
+		OwnerID:           ownerID,
+		Title:             "Summer Trip",
+		Status:            domain.StatusReady,
+		ProcessingVersion: 1,
+	}}
+	server := NewServerWithDependencies(nil, service, platformauth.StaticPrincipal{ID: ownerID})
+
+	request := httptest.NewRequest(http.MethodGet, "/api/v1/videos?status=ready&q=summer", nil)
+	recorder := httptest.NewRecorder()
+	server.Handler.ServeHTTP(recorder, request)
+	if recorder.Code != http.StatusOK {
+		t.Fatalf("status = %d, want 200; body=%s", recorder.Code, recorder.Body.String())
+	}
+	if service.lastFilter.Status == nil || *service.lastFilter.Status != domain.StatusReady || service.lastFilter.Query != "summer" {
+		t.Fatalf("unexpected filter passed to service: %#v", service.lastFilter)
+	}
+
+	invalidReq := httptest.NewRequest(http.MethodGet, "/api/v1/videos?status=BOGUS", nil)
+	invalidRec := httptest.NewRecorder()
+	server.Handler.ServeHTTP(invalidRec, invalidReq)
+	if invalidRec.Code != http.StatusBadRequest {
+		t.Fatalf("invalid status code = %d, want 400; body=%s", invalidRec.Code, invalidRec.Body.String())
+	}
+}
+
+func TestUpdateVideoTitle(t *testing.T) {
+	ownerID := "00000000-0000-4000-8000-000000000001"
+	videoID := "00000000-0000-4000-8000-000000000002"
+	service := &fakeVideoService{video: domain.Video{
+		ID:                videoID,
+		OwnerID:           ownerID,
+		Title:             "Summer Trip",
+		Status:            domain.StatusReady,
+		ProcessingVersion: 1,
+		CreatedAt:         time.Date(2026, 9, 23, 0, 0, 0, 0, time.UTC),
+		UpdatedAt:         time.Date(2026, 9, 23, 0, 0, 0, 0, time.UTC),
+	}}
+	server := NewServerWithDependencies(nil, service, platformauth.StaticPrincipal{ID: ownerID})
+
+	req := httptest.NewRequest(http.MethodPatch, "/api/v1/videos/"+videoID, strings.NewReader(`{"title":"  Autumn Trip  "}`))
+	rec := httptest.NewRecorder()
+	server.Handler.ServeHTTP(rec, req)
+	if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), `"title":"Autumn Trip"`) {
+		t.Fatalf("PATCH status=%d body=%s", rec.Code, rec.Body.String())
+	}
+
+	emptyReq := httptest.NewRequest(http.MethodPatch, "/api/v1/videos/"+videoID, strings.NewReader(`{"title":"   "}`))
+	emptyRec := httptest.NewRecorder()
+	server.Handler.ServeHTTP(emptyRec, emptyReq)
+	if emptyRec.Code != http.StatusBadRequest {
+		t.Fatalf("empty title status=%d, want 400; body=%s", emptyRec.Code, emptyRec.Body.String())
+	}
+
+	missingReq := httptest.NewRequest(http.MethodPatch, "/api/v1/videos/00000000-0000-4000-8000-000000000099", strings.NewReader(`{"title":"New"}`))
+	missingRec := httptest.NewRecorder()
+	server.Handler.ServeHTTP(missingRec, missingReq)
+	if missingRec.Code != http.StatusNotFound {
+		t.Fatalf("missing video status=%d, want 404; body=%s", missingRec.Code, missingRec.Body.String())
 	}
 }

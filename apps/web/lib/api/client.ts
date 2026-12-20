@@ -1,9 +1,11 @@
 import type {
   CreateUploadInput,
   CreateVideoInput,
+  ListVideosParams,
   UploadCompleteEnvelope,
   UploadEnvelope,
   UploadSession,
+  UpdateVideoInput,
   PlaybackEnvelope,
   SubtitleEnvelope,
   VideoEnvelope,
@@ -69,8 +71,14 @@ export async function getLiveHealth(): Promise<HealthResponse> {
   return response.json() as Promise<HealthResponse>;
 }
 
-export async function listVideos(): Promise<VideoListEnvelope> {
-  return request<VideoListEnvelope>("/videos");
+export async function listVideos(params?: ListVideosParams): Promise<VideoListEnvelope> {
+  const search = new URLSearchParams();
+  if (params?.status) search.set("status", params.status);
+  if (params?.q?.trim()) search.set("q", params.q.trim());
+  if (params?.cursor) search.set("cursor", params.cursor);
+  if (params?.limit) search.set("limit", String(params.limit));
+  const query = search.toString();
+  return request<VideoListEnvelope>(query ? `/videos?${query}` : "/videos");
 }
 
 export async function getVideo(videoId: string): Promise<VideoEnvelope> {
@@ -92,6 +100,13 @@ export async function getPlayback(videoId: string): Promise<PlaybackEnvelope> {
 
 export async function createVideo(input: CreateVideoInput): Promise<VideoEnvelope> {
   return request<VideoEnvelope>("/videos", { method: "POST", body: JSON.stringify(input) });
+}
+
+export async function updateVideo(videoId: string, input: UpdateVideoInput): Promise<VideoEnvelope> {
+  return request<VideoEnvelope>(`/videos/${encodeURIComponent(videoId)}`, {
+    method: "PATCH",
+    body: JSON.stringify(input),
+  });
 }
 
 export async function deleteVideo(videoId: string): Promise<void> {

@@ -118,6 +118,24 @@ tbody tr:last-child th, tbody tr:last-child td { border-bottom: 0; }
 .metadata-grid dt { color: var(--muted); font-size: 0.85rem; }
 .metadata-grid dd { font-weight: 700; margin: 6px 0 0; }
 .breakable { overflow-wrap: anywhere; }
+.library-toolbar { align-items: center; display: flex; flex-wrap: wrap; gap: 12px; padding: 16px 20px; }
+.toolbar-field { flex: 1 1 220px; }
+.toolbar-search, .toolbar-select, .title-edit-form input {
+  background: #ffffff;
+  border: 1px solid #98a2b3;
+  border-radius: 8px;
+  color: var(--foreground);
+  font: inherit;
+  padding: 10px 12px;
+  width: 100%;
+}
+.toolbar-select { min-width: 160px; }
+.pagination-actions { display: flex; justify-content: center; }
+.title-block { flex: 1 1 auto; min-width: 0; }
+.title-row { align-items: center; display: flex; flex-wrap: wrap; gap: 12px; }
+.title-edit-form { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
+.title-edit-form input { flex: 1 1 260px; }
+.title-edit-actions { display: flex; gap: 8px; }
 .sr-only { clip: rect(0, 0, 0, 0); clip-path: inset(50%); height: 1px; overflow: hidden; position: absolute; white-space: nowrap; width: 1px; }
 @media (max-width: 700px) {
   .app-shell { display: block; }

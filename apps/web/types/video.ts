@@ -61,6 +61,17 @@ export type CreateVideoInput = {
   original_filename?: string;
 };
 
+export type UpdateVideoInput = {
+  title: string;
+};
+
+export type ListVideosParams = {
+  status?: VideoStatus | "";
+  q?: string;
+  cursor?: string;
+  limit?: number;
+};
+
 export type CreateUploadInput = {
   content_type: string;
   size_bytes: number;

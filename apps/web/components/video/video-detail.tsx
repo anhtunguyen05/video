@@ -1,8 +1,8 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useState } from "react";
-import { deleteVideo, getPlayback, getSubtitles, getVideo } from "@/lib/api/client";
+import { FormEvent, useEffect, useState } from "react";
+import { deleteVideo, getPlayback, getSubtitles, getVideo, updateVideo } from "@/lib/api/client";
 import type { SubtitleStatus, Video } from "@/types/video";
 import { HlsPlayer } from "@/components/video/hls-player";
 import { Transcript } from "@/components/video/transcript";
@@ -32,6 +32,9 @@ export function VideoDetail({ videoId }: { videoId: string }) {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [deleting, setDeleting] = useState(false);
+  const [editingTitle, setEditingTitle] = useState(false);
+  const [titleDraft, setTitleDraft] = useState("");
+  const [savingTitle, setSavingTitle] = useState(false);
   const [playbackURL, setPlaybackURL] = useState<string | null>(null);
   const [playbackError, setPlaybackError] = useState<string | null>(null);
   const [subtitleStatus, setSubtitleStatus] = useState<SubtitleStatus | null>(null);
@@ -110,6 +113,27 @@ export function VideoDetail({ videoId }: { videoId: string }) {
     return () => { active = false; };
   }, [video?.status, videoId]);
 
+  async function handleSaveTitle(event: FormEvent) {
+    event.preventDefault();
+    if (!video) return;
+    const trimmed = titleDraft.trim();
+    if (!trimmed) {
+      setError("Title cannot be empty.");
+      return;
+    }
+    setSavingTitle(true);
+    setError(null);
+    try {
+      const updated = await updateVideo(video.id, { title: trimmed });
+      setVideo(updated.data);
+      setEditingTitle(false);
+    } catch (saveError) {
+      setError(saveError instanceof Error ? saveError.message : "Unable to update video title.");
+    } finally {
+      setSavingTitle(false);
+    }
+  }
+
   async function handleDelete() {
     if (!video || !window.confirm(`Delete “${video.title}”?`)) return;
     setDeleting(true);
@@ -132,7 +156,56 @@ export function VideoDetail({ videoId }: { videoId: string }) {
       {!loading && video ? (
         <div className="panel detail-card">
           <div className="page-heading">
-            <div><p className="eyebrow">Video resource</p><h1 id="video-detail-heading">{video.title}</h1></div>
+            <div className="title-block">
+              <p className="eyebrow">Video resource</p>
+              {editingTitle ? (
+                <form className="title-edit-form" onSubmit={(event) => void handleSaveTitle(event)}>
+                  <label className="sr-only" htmlFor="edit-video-title">Video title</label>
+                  <input
+                    id="edit-video-title"
+                    type="text"
+                    maxLength={255}
+                    value={titleDraft}
+                    onChange={(event) => setTitleDraft(event.target.value)}
+                    disabled={savingTitle}
+                    autoFocus
+                  />
+                  <div className="title-edit-actions">
+                    <button className="button button-primary" type="submit" disabled={savingTitle}>
+                      {savingTitle ? "Saving…" : "Save"}
+                    </button>
+                    <button
+                      className="button button-secondary"
+                      type="button"
+                      disabled={savingTitle}
+                      onClick={() => {
+                        setEditingTitle(false);
+                        setError(null);
+                      }}
+                    >
+                      Cancel
+                    </button>
+                  </div>
+                </form>
+              ) : (
+                <div className="title-row">
+                  <h1 id="video-detail-heading">{video.title}</h1>
+                  {video.status !== "DELETED" ? (
+                    <button
+                      className="button button-secondary"
+                      type="button"
+                      onClick={() => {
+                        setTitleDraft(video.title);
+                        setEditingTitle(true);
+                        setError(null);
+                      }}
+                    >
+                      Edit title
+                    </button>
+                  ) : null}
+                </div>
+              )}
+            </div>
             <span className={`status status-${video.status.toLowerCase()}`}>{video.status}</span>
           </div>
           {video.thumbnail ? (

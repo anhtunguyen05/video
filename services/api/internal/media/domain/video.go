@@ -72,10 +72,28 @@ type HLSAsset struct {
 	ObjectKey string `json:"object_key"`
 }
 
-func NewVideo(id, ownerID, title string, originalFilename *string, now time.Time) (Video, error) {
+func validateTitle(title string) (string, error) {
 	title = strings.TrimSpace(title)
 	if title == "" || len([]rune(title)) > 255 {
-		return Video{}, fmt.Errorf("%w: title must contain between 1 and 255 characters", ErrInvalidVideo)
+		return "", fmt.Errorf("%w: title must contain between 1 and 255 characters", ErrInvalidVideo)
+	}
+	return title, nil
+}
+
+func ParseFilterStatus(raw string) (Status, error) {
+	status := Status(strings.ToUpper(strings.TrimSpace(raw)))
+	switch status {
+	case StatusCreated, StatusUploading, StatusUploaded, StatusQueued, StatusProcessing, StatusReady, StatusFailed:
+		return status, nil
+	default:
+		return "", fmt.Errorf("%w: unsupported status filter %q", ErrInvalidVideo, raw)
+	}
+}
+
+func NewVideo(id, ownerID, title string, originalFilename *string, now time.Time) (Video, error) {
+	title, err := validateTitle(title)
+	if err != nil {
+		return Video{}, err
 	}
 	if originalFilename != nil && len([]rune(strings.TrimSpace(*originalFilename))) > 255 {
 		return Video{}, fmt.Errorf("%w: original filename must contain at most 255 characters", ErrInvalidVideo)
@@ -102,6 +120,19 @@ func (video *Video) Delete(now time.Time) error {
 	}
 	video.Status = StatusDeleted
 	video.DeletedAt = &now
+	video.UpdatedAt = now
+	return nil
+}
+
+func (video *Video) Rename(title string, now time.Time) error {
+	if video.DeletedAt != nil || video.Status == StatusDeleted {
+		return ErrInvalidState
+	}
+	validated, err := validateTitle(title)
+	if err != nil {
+		return err
+	}
+	video.Title = validated
 	video.UpdatedAt = now
 	return nil
 }

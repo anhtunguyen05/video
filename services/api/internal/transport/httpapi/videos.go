@@ -20,13 +20,18 @@ import (
 type VideoService interface {
 	Create(context.Context, string, string, *string) (domain.Video, error)
 	Get(context.Context, string, string) (domain.Video, error)
-	List(context.Context, string, int, string) (ports.VideoPage, string, error)
+	List(context.Context, string, int, string, ports.ListFilter) (ports.VideoPage, string, error)
+	UpdateTitle(context.Context, string, string, string) (domain.Video, error)
 	Delete(context.Context, string, string) error
 }
 
 type createVideoRequest struct {
 	Title            string  `json:"title"`
 	OriginalFilename *string `json:"original_filename"`
+}
+
+type updateVideoRequest struct {
+	Title string `json:"title"`
 }
 
 type videoResponse struct {
@@ -115,10 +120,27 @@ func (s *Server) listVideos(writer http.ResponseWriter, request *http.Request) {
 			return
 		}
 	}
-	page, nextCursor, err := s.videos.List(request.Context(), principal.ID, limit, request.URL.Query().Get("cursor"))
+	var statusFilter *domain.Status
+	if rawStatus := strings.TrimSpace(request.URL.Query().Get("status")); rawStatus != "" {
+		parsedStatus, err := domain.ParseFilterStatus(rawStatus)
+		if err != nil {
+			writeAPIError(writer, request, http.StatusBadRequest, "INVALID_STATUS", "status must be a valid video processing status.")
+			return
+		}
+		statusFilter = &parsedStatus
+	}
+	filter := ports.ListFilter{
+		Status: statusFilter,
+		Query:  strings.TrimSpace(request.URL.Query().Get("q")),
+	}
+	page, nextCursor, err := s.videos.List(request.Context(), principal.ID, limit, request.URL.Query().Get("cursor"), filter)
 	if err != nil {
 		if errors.Is(err, application.ErrInvalidCursor) || strings.Contains(err.Error(), "limit must") {
 			writeAPIError(writer, request, http.StatusBadRequest, "INVALID_CURSOR", "The cursor is invalid.")
+			return
+		}
+		if errors.Is(err, domain.ErrInvalidVideo) {
+			writeAPIError(writer, request, http.StatusBadRequest, "INVALID_STATUS", err.Error())
 			return
 		}
 		writeAPIError(writer, request, http.StatusInternalServerError, "VIDEO_LIST_FAILED", "The videos could not be loaded.")
@@ -158,6 +180,47 @@ func (s *Server) getVideo(writer http.ResponseWriter, request *http.Request) {
 	}
 	if err != nil {
 		writeAPIError(writer, request, http.StatusInternalServerError, "VIDEO_GET_FAILED", "The video could not be loaded.")
+		return
+	}
+	response, err := s.responseForVideo(request.Context(), video)
+	if err != nil {
+		writeAPIError(writer, request, http.StatusInternalServerError, "VIDEO_ASSET_URL_FAILED", "The video asset URL could not be created.")
+		return
+	}
+	writeJSON(writer, http.StatusOK, map[string]any{"data": response})
+}
+
+func (s *Server) updateVideo(writer http.ResponseWriter, request *http.Request) {
+	principal, err := s.currentUser.CurrentUser(request.Context())
+	if err != nil {
+		writeAPIError(writer, request, http.StatusUnauthorized, "UNAUTHENTICATED", "Authentication is required.")
+		return
+	}
+	videoID := request.PathValue("videoId")
+	if !ids.IsUUID(videoID) {
+		writeAPIError(writer, request, http.StatusNotFound, "VIDEO_NOT_FOUND", "Video was not found.")
+		return
+	}
+	var payload updateVideoRequest
+	if err := decodeJSON(request, &payload); err != nil {
+		writeAPIError(writer, request, http.StatusBadRequest, "INVALID_REQUEST", "The request body is invalid.")
+		return
+	}
+	video, err := s.videos.UpdateTitle(request.Context(), principal.ID, videoID, payload.Title)
+	if errors.Is(err, application.ErrNotFound) {
+		writeAPIError(writer, request, http.StatusNotFound, "VIDEO_NOT_FOUND", "Video was not found.")
+		return
+	}
+	if errors.Is(err, domain.ErrInvalidVideo) {
+		writeAPIError(writer, request, http.StatusBadRequest, "INVALID_VIDEO", err.Error())
+		return
+	}
+	if errors.Is(err, domain.ErrInvalidState) {
+		writeAPIError(writer, request, http.StatusConflict, "INVALID_VIDEO_STATE", "The video cannot be updated in its current state.")
+		return
+	}
+	if err != nil {
+		writeAPIError(writer, request, http.StatusInternalServerError, "VIDEO_UPDATE_FAILED", "The video could not be updated.")
 		return
 	}
 	response, err := s.responseForVideo(request.Context(), video)

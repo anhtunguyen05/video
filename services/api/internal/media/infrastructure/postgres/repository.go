@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"strings"
 
 	"video/services/api/internal/media/domain"
 	"video/services/api/internal/media/ports"
@@ -43,13 +44,21 @@ func (repository *Repository) GetOwned(ctx context.Context, ownerID, videoID str
 	return video, nil
 }
 
-func (repository *Repository) ListOwned(ctx context.Context, ownerID string, limit int, cursor *ports.VideoCursor) (ports.VideoPage, error) {
+func (repository *Repository) ListOwned(ctx context.Context, ownerID string, limit int, cursor *ports.VideoCursor, filter ports.ListFilter) (ports.VideoPage, error) {
 	query := videoSelect + `
 		WHERE v.owner_id = $1 AND v.deleted_at IS NULL
 	`
 	args := []any{ownerID}
+	if filter.Status != nil {
+		args = append(args, string(*filter.Status))
+		query += fmt.Sprintf(` AND v.status = $%d`, len(args))
+	}
+	if search := strings.TrimSpace(filter.Query); search != "" {
+		args = append(args, "%"+escapeLikePattern(search)+"%")
+		query += fmt.Sprintf(` AND (v.title ILIKE $%d ESCAPE '\' OR COALESCE(v.original_filename, '') ILIKE $%d ESCAPE '\')`, len(args), len(args))
+	}
 	if cursor != nil {
-		query += ` AND (v.created_at, v.id) < ($2, $3)`
+		query += fmt.Sprintf(` AND (v.created_at, v.id) < ($%d, $%d)`, len(args)+1, len(args)+2)
 		args = append(args, cursor.CreatedAt, cursor.ID)
 	}
 	query += ` ORDER BY v.created_at DESC, v.id DESC LIMIT $` + fmt.Sprint(len(args)+1)
@@ -80,6 +89,30 @@ func (repository *Repository) ListOwned(ctx context.Context, ownerID string, lim
 		nextCursor = &ports.VideoCursor{CreatedAt: last.CreatedAt, ID: last.ID}
 	}
 	return ports.VideoPage{Items: items, NextCursor: nextCursor}, nil
+}
+
+func (repository *Repository) UpdateTitleOwned(ctx context.Context, video domain.Video) error {
+	result, err := repository.db.ExecContext(ctx, `
+		UPDATE videos
+		SET title = $1, updated_at = $2
+		WHERE id = $3 AND owner_id = $4 AND deleted_at IS NULL
+	`, video.Title, video.UpdatedAt, video.ID, video.OwnerID)
+	if err != nil {
+		return err
+	}
+	rows, err := result.RowsAffected()
+	if err != nil {
+		return err
+	}
+	if rows != 1 {
+		return ports.ErrNotFound
+	}
+	return nil
+}
+
+func escapeLikePattern(value string) string {
+	replacer := strings.NewReplacer(`\`, `\\`, `%`, `\%`, `_`, `\_`)
+	return replacer.Replace(value)
 }
 
 func (repository *Repository) DeleteOwned(ctx context.Context, video domain.Video) error {

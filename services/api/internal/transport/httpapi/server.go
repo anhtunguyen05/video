@@ -71,6 +71,7 @@ func newServer(db postgres.DB, videos VideoService, uploads UploadService, curre
 	mux.HandleFunc("POST /api/v1/videos", api.createVideo)
 	mux.HandleFunc("GET /api/v1/videos", api.listVideos)
 	mux.HandleFunc("GET /api/v1/videos/{videoId}", api.getVideo)
+	mux.HandleFunc("PATCH /api/v1/videos/{videoId}", api.updateVideo)
 	mux.HandleFunc("GET /api/v1/videos/{videoId}/playback", api.getPlayback)
 	mux.HandleFunc("GET /api/v1/videos/{videoId}/subtitles", api.getSubtitles)
 	mux.HandleFunc("GET /api/v1/videos/{videoId}/subtitles/vi.vtt", api.getSubtitleTrack)

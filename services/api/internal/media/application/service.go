@@ -66,7 +66,7 @@ func (service *Service) Get(ctx context.Context, ownerID, videoID string) (domai
 	return video, nil
 }
 
-func (service *Service) List(ctx context.Context, ownerID string, limit int, encodedCursor string) (ports.VideoPage, string, error) {
+func (service *Service) List(ctx context.Context, ownerID string, limit int, encodedCursor string, filter ports.ListFilter) (ports.VideoPage, string, error) {
 	if limit < 1 || limit > 100 {
 		return ports.VideoPage{}, "", errors.New("limit must be between 1 and 100")
 	}
@@ -74,7 +74,15 @@ func (service *Service) List(ctx context.Context, ownerID string, limit int, enc
 	if err != nil {
 		return ports.VideoPage{}, "", err
 	}
-	page, err := service.repository.ListOwned(ctx, ownerID, limit, cursor)
+	filter.Query = strings.TrimSpace(filter.Query)
+	if filter.Status != nil {
+		parsed, err := domain.ParseFilterStatus(string(*filter.Status))
+		if err != nil {
+			return ports.VideoPage{}, "", err
+		}
+		filter.Status = &parsed
+	}
+	page, err := service.repository.ListOwned(ctx, ownerID, limit, cursor, filter)
 	if err != nil {
 		return ports.VideoPage{}, "", fmt.Errorf("list videos: %w", err)
 	}
@@ -86,6 +94,23 @@ func (service *Service) List(ctx context.Context, ownerID string, limit int, enc
 		return ports.VideoPage{}, "", fmt.Errorf("encode cursor: %w", err)
 	}
 	return page, nextCursor, nil
+}
+
+func (service *Service) UpdateTitle(ctx context.Context, ownerID, videoID, title string) (domain.Video, error) {
+	video, err := service.Get(ctx, ownerID, videoID)
+	if err != nil {
+		return domain.Video{}, err
+	}
+	if err := video.Rename(title, service.clock.Now()); err != nil {
+		return domain.Video{}, err
+	}
+	if err := service.repository.UpdateTitleOwned(ctx, video); err != nil {
+		if errors.Is(err, ports.ErrNotFound) {
+			return domain.Video{}, ErrNotFound
+		}
+		return domain.Video{}, fmt.Errorf("update video title: %w", err)
+	}
+	return video, nil
 }
 
 func (service *Service) Delete(ctx context.Context, ownerID, videoID string) error {

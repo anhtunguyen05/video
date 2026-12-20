@@ -23,6 +23,11 @@ type VideoCursor struct {
 	ID        string
 }
 
+type ListFilter struct {
+	Status *domain.Status
+	Query  string
+}
+
 type VideoPage struct {
 	Items      []domain.Video
 	NextCursor *VideoCursor
@@ -31,6 +36,7 @@ type VideoPage struct {
 type VideoRepository interface {
 	Create(context.Context, domain.Video) error
 	GetOwned(context.Context, string, string) (domain.Video, error)
-	ListOwned(context.Context, string, int, *VideoCursor) (VideoPage, error)
+	ListOwned(context.Context, string, int, *VideoCursor, ListFilter) (VideoPage, error)
+	UpdateTitleOwned(context.Context, domain.Video) error
 	DeleteOwned(context.Context, domain.Video) error
 }
